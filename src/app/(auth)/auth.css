@@ -9,9 +9,5 @@
 .au-field input:focus { border-color: var(--ink); }
 .au-card .btn { width: 100%; margin-top: 6px; }
 .au-err { color: var(--bad); font-size: 14px; margin: 0 0 10px; }
-.au-demo { margin: 18px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--yp); font-size: 13px; color: var(--ink); }
 .au-alt { text-align: center; margin: 16px 0 0; font-size: 15px; color: var(--mut); }
 .au-alt a { font-weight: 700; color: var(--ink); }
-.au-or { display: flex; align-items: center; gap: 10px; color: var(--mut); font-size: 13px; margin: 16px 0; }
-.au-or::before, .au-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.au-fb { width: 100%; background: #1877F2 !important; color: #fff !important; }

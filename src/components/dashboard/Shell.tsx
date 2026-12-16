@@ -1,102 +1,91 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
 import { Logo } from "@/components/Logo";
-import { clearSession, getSession, type DemoSession } from "@/lib/session";
 import { bnDigits } from "@/lib/bn";
-import { DemoStoreProvider, useDemoStore } from "./DemoStore";
+import { logoutAction } from "@/server/actions/auth";
 import { Icon, type IconName } from "./Icons";
 
-const nav: { href: string; label: string; icon: IconName }[] = [
-  { href: "/dashboard", label: "হোম", icon: "home" },
-  { href: "/dashboard/post", label: "পোস্ট", icon: "post" },
-  { href: "/dashboard/inbox", label: "ইনবক্স", icon: "inbox" },
-  { href: "/dashboard/website", label: "ওয়েবসাইট", icon: "web" },
-];
-
-export function DashboardShell({ children }: { children: ReactNode }) {
-  const router = useRouter();
-  const [session, setSession] = useState<DemoSession | null>(null);
-  const [checked, setChecked] = useState(false);
-
-  useEffect(() => {
-    const s = getSession();
-    if (!s) {
-      router.replace("/login");
-      return;
-    }
-    setSession(s);
-    setChecked(true);
-  }, [router]);
-
-  if (!checked || !session) {
-    return <div style={{ padding: 40, textAlign: "center", color: "var(--mut)" }}>লোড হচ্ছে…</div>;
-  }
-
-  const logout = () => {
-    clearSession();
-    router.push("/");
-  };
-
-  return (
-    <DemoStoreProvider>
-      <Frame session={session} onLogout={logout}>{children}</Frame>
-    </DemoStoreProvider>
-  );
+export interface NavItem {
+  href: string;
+  label: string;
+  icon: IconName;
+  /** Show on the phone's bottom bar (max 5). */
+  bottom?: boolean;
+  badge?: number;
 }
 
-function Frame({ session, onLogout, children }: { session: DemoSession; onLogout: () => void; children: ReactNode }) {
+interface Props {
+  home: string;
+  homeLabel: string;
+  nav: NavItem[];
+  title: string;
+  subtitle: string;
+  tag?: string;
+  /** Link shown in the phone's top bar (for example Settings). */
+  topLink?: { href: string; label: string };
+  children: ReactNode;
+}
+
+/** Layout for both panels: sidebar on desktop, top bar + bottom bar on phones. */
+export function PanelShell({ home, homeLabel, nav, title, subtitle, tag, topLink, children }: Props) {
   const pathname = usePathname();
-  const { conversations } = useDemoStore();
-  const unread = conversations.filter((c) => c.unread).length;
-  const isActive = (href: string) => (href === "/dashboard" ? pathname === href : pathname.startsWith(href));
+  const isActive = (href: string) => (href === home ? pathname === href : pathname.startsWith(href));
+  const bottom = nav.filter((n) => n.bottom);
 
   return (
     <div className="db">
-      <aside className="db-side" aria-label="ড্যাশবোর্ড মেনু">
-        <Logo href="/dashboard" label="Dokanbee ড্যাশবোর্ড" />
+      <aside className="db-side" aria-label="মেনু">
+        <Logo href={home} label={homeLabel} />
         <ul className="db-nav">
           {nav.map((n) => (
             <li key={n.href}>
               <Link href={n.href} aria-current={isActive(n.href) ? "page" : undefined}>
                 <Icon name={n.icon} />
                 {n.label}
-                {n.icon === "inbox" && unread > 0 && (
-                  <span className="db-count" aria-label={`${bnDigits(unread)}টা নতুন`}>{bnDigits(unread)}</span>
-                )}
+                {!!n.badge && <span className="db-count" aria-label={`${bnDigits(n.badge)}টা নতুন`}>{bnDigits(n.badge)}</span>}
               </Link>
             </li>
           ))}
         </ul>
         <div className="db-side-foot">
           <div className="db-me">
-            <span className="db-avatar" aria-hidden="true">{session.shop.slice(0, 1)}</span>
+            <span className="db-avatar" aria-hidden="true">{title.slice(0, 1)}</span>
             <div>
-              <b>{session.shop}</b>
-              <small>{session.email}</small>
+              <b>{title}</b>
+              <small>{subtitle}</small>
             </div>
           </div>
-          <button className="db-linkbtn" type="button" onClick={onLogout}>লগ আউট</button>
+          <form action={logoutAction}>
+            <button className="db-linkbtn" type="submit">লগ আউট</button>
+          </form>
         </div>
       </aside>
 
       <div>
         <header className="db-top">
-          <Logo href="/dashboard" size={30} label="Dokanbee ড্যাশবোর্ড" />
-          <span className="db-demo">ডেমো</span>
-          <button className="db-linkbtn" type="button" onClick={onLogout}>লগ আউট</button>
+          <Logo href={home} size={30} label={homeLabel} />
+          {tag && <span className="db-demo">{tag}</span>}
+          {topLink && (
+            <Link className="db-linkbtn" href={topLink.href} aria-current={isActive(topLink.href) ? "page" : undefined}>
+              {topLink.label}
+            </Link>
+          )}
+          <form action={logoutAction}>
+            <button className="db-linkbtn" type="submit">লগ আউট</button>
+          </form>
         </header>
         <main className="db-main">{children}</main>
       </div>
 
-      <nav className="db-bottom" aria-label="ড্যাশবোর্ড মেনু">
-        {nav.map((n) => (
+      <nav className="db-bottom" aria-label="মেনু" style={{ gridTemplateColumns: `repeat(${bottom.length}, 1fr)` }}>
+        {bottom.map((n) => (
           <Link key={n.href} href={n.href} aria-current={isActive(n.href) ? "page" : undefined}>
             <Icon name={n.icon} />
             {n.label}
-            {n.icon === "inbox" && unread > 0 && <span className="db-dot" aria-label="নতুন মেসেজ আছে" />}
+            {!!n.badge && <span className="db-dot" aria-label="নতুন আছে" />}
           </Link>
         ))}
       </nav>
@@ -104,7 +93,7 @@ function Frame({ session, onLogout, children }: { session: DemoSession; onLogout
   );
 }
 
-/** Page heading used by every dashboard section. */
+/** Page heading used by every panel section. */
 export function PageHead({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
   return (
     <div className="db-head">

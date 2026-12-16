@@ -1,0 +1,319 @@
+// Dokanbee database schema (PostgreSQL).
+// Money is stored as whole taka (Int). All times are UTC.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// SUPER_ADMIN = Dokanbee staff (main admin panel). OWNER = a customer who runs a shop.
+enum Role {
+  SUPER_ADMIN
+  OWNER
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+/// Matches the plans on the landing page: শুরু, দোকান, বড় ব্যবসা.
+enum Plan {
+  FREE
+  SHOP
+  BUSINESS
+}
+
+enum Platform {
+  FACEBOOK
+  INSTAGRAM
+}
+
+enum PostStatus {
+  SCHEDULED
+  PUBLISHING
+  PUBLISHED
+  PARTIAL
+  FAILED
+}
+
+enum TargetStatus {
+  PENDING
+  PUBLISHED
+  FAILED
+}
+
+enum ConversationKind {
+  MESSAGE
+  COMMENT
+}
+
+enum Direction {
+  IN
+  OUT
+}
+
+enum MessageStatus {
+  SENT
+  FAILED
+}
+
+enum OrderStatus {
+  NEW
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  phone        String?
+  name         String
+  passwordHash String
+  role         Role       @default(OWNER)
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  lastLoginAt  DateTime?
+
+  sessions Session[]
+  shop     Shop?
+  audit    AuditLog[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  /// SHA-256 of the cookie token. The raw token is never stored.
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  userAgent String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Shop {
+  id        String   @id @default(cuid())
+  ownerId   String   @unique
+  name      String
+  /// Public address: /s/{slug}, and {slug}.ROOT_DOMAIN when wildcard DNS is set up.
+  slug      String   @unique
+  tagline   String   @default("")
+  about     String   @default("")
+  phone     String   @default("")
+  plan      Plan     @default(FREE)
+  published Boolean  @default(false)
+
+  primaryColor String  @default("#F5C400")
+  accentColor  String  @default("#1F2233")
+  themeKey     String  @default("theme-0")
+  logoId       String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner         User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  logo          MediaFile?      @relation("ShopLogo", fields: [logoId], references: [id], onDelete: SetNull)
+  media         MediaFile[]     @relation("ShopMedia")
+  accounts      SocialAccount[]
+  posts         Post[]
+  conversations Conversation[]
+  products      Product[]
+  orders        Order[]
+}
+
+/// Uploaded images (logos, product photos, post photos). Kept in the database for the MVP;
+/// move to object storage (S3/R2) when traffic grows.
+model MediaFile {
+  id        String   @id @default(cuid())
+  shopId    String
+  mime      String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  shop         Shop      @relation("ShopMedia", fields: [shopId], references: [id], onDelete: Cascade)
+  logoOf       Shop[]    @relation("ShopLogo")
+  products     Product[]
+  posts        Post[]
+
+  @@index([shopId])
+}
+
+model SocialAccount {
+  id         String   @id @default(cuid())
+  shopId     String
+  platform   Platform
+  /// Facebook Page id, or Instagram professional account id.
+  externalId String
+  /// For Instagram: the Facebook Page it is linked to (messages go through the Page).
+  pageId     String?
+  name       String
+  username   String?
+  /// Page access token, encrypted with TOKEN_ENCRYPTION_KEY (AES-256-GCM). Null for demo accounts.
+  tokenEnc   String?
+  connected  Boolean  @default(true)
+  /// Demo accounts publish and reply without calling Meta.
+  isDemo     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  shop          Shop           @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  targets       PostTarget[]
+  conversations Conversation[]
+
+  @@unique([shopId, platform, externalId])
+  @@index([platform, externalId])
+}
+
+model Post {
+  id          String     @id @default(cuid())
+  shopId      String
+  text        String
+  mediaId     String?
+  scheduledAt DateTime
+  status      PostStatus @default(SCHEDULED)
+  /// Set when a worker claims the post, so two workers never publish it twice.
+  lockedAt    DateTime?
+  publishedAt DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  shop    Shop         @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  media   MediaFile?   @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  targets PostTarget[]
+
+  @@index([status, scheduledAt])
+  @@index([shopId, scheduledAt])
+}
+
+model PostTarget {
+  id          String       @id @default(cuid())
+  postId      String
+  accountId   String
+  status      TargetStatus @default(PENDING)
+  externalId  String?
+  error       String?
+  publishedAt DateTime?
+
+  post    Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  account SocialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, accountId])
+}
+
+model Conversation {
+  id                 String           @id @default(cuid())
+  shopId             String
+  accountId          String
+  kind               ConversationKind
+  /// MESSAGE: the customer's id on that platform (PSID / IGSID). COMMENT: the top comment id.
+  externalId         String
+  customerName       String
+  customerExternalId String?
+  /// COMMENT only: the post the comment is on.
+  postExternalId     String?
+  unread             Boolean          @default(true)
+  lastMessageAt      DateTime         @default(now())
+  createdAt          DateTime         @default(now())
+
+  shop     Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  account  SocialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@unique([accountId, kind, externalId])
+  @@index([shopId, lastMessageAt])
+}
+
+model Message {
+  id             String        @id @default(cuid())
+  conversationId String
+  direction      Direction
+  text           String
+  /// Message id (mid) or comment id from Meta, used to skip duplicate webhook deliveries.
+  externalId     String?
+  status         MessageStatus @default(SENT)
+  error          String?
+  sentAt         DateTime      @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, externalId])
+  @@index([conversationId, sentAt])
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  shopId      String
+  name        String
+  description String   @default("")
+  price       Int
+  inStock     Boolean  @default(true)
+  imageId     String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  shop  Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  image MediaFile?  @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  items OrderItem[]
+
+  @@index([shopId, sortOrder])
+}
+
+/// Cash-on-delivery orders placed on the public shop page.
+model Order {
+  id           String      @id @default(cuid())
+  shopId       String
+  /// Short number shown to the customer and the owner.
+  number       Int         @default(autoincrement())
+  customerName String
+  phone        String
+  address      String
+  note         String      @default("")
+  total        Int
+  status       OrderStatus @default(NEW)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  shop  Shop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  items OrderItem[]
+
+  @@index([shopId, createdAt])
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  productId String?
+  name      String
+  price     Int
+  qty       Int
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+}
+
+/// What super admins changed, for the main admin panel.
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  targetType String
+  targetId   String
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}

@@ -1,92 +1,117 @@
-"use client";
-
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { PageHead } from "@/components/dashboard/Shell";
-import { useDemoStore } from "@/components/dashboard/DemoStore";
 import { Icon } from "@/components/dashboard/Icons";
+import { Submit } from "@/components/dashboard/ui";
 import { bnDateTime, bnDigits } from "@/lib/bn";
-import { demoReplyIdea, platformLabel, platformShort, type Conversation } from "@/lib/mock-data";
+import { avatarColor, platformClass, platformName, platformShort } from "@/lib/labels";
+import { addDemoAccountsAction } from "@/server/actions/accounts";
+import { loadSampleMessagesAction, markUnreadAction } from "@/server/actions/inbox";
+import { db } from "@/server/db";
+import { requireOwner } from "@/server/guards";
+import type { Prisma } from "@/generated/prisma/client";
+import { ReplyBox } from "./ReplyBox";
 
-type Filter = "all" | "unread" | "fb" | "ig" | "comment";
-
-const filters: { id: Filter; label: string }[] = [
+const filters = [
   { id: "all", label: "সব" },
   { id: "unread", label: "উত্তর বাকি" },
   { id: "fb", label: "Facebook" },
   { id: "ig", label: "Instagram" },
   { id: "comment", label: "কমেন্ট" },
-];
+] as const;
 
-const match = (c: Conversation, f: Filter) =>
-  f === "all" ? true : f === "unread" ? c.unread : f === "comment" ? c.kind === "comment" : c.platform === f;
+type FilterId = (typeof filters)[number]["id"];
 
-function Inbox() {
-  const router = useRouter();
-  const params = useSearchParams();
-  const openId = params.get("c");
-  const { conversations, setConversations } = useDemoStore();
-  const [filter, setFilter] = useState<Filter>("all");
-  const [draft, setDraft] = useState("");
-  const endRef = useRef<HTMLDivElement>(null);
+export default async function InboxPage({ searchParams }: { searchParams: Promise<{ f?: string; c?: string }> }) {
+  const { shop } = await requireOwner();
+  const sp = await searchParams;
+  const filter: FilterId = filters.some((f) => f.id === sp.f) ? (sp.f as FilterId) : "all";
 
-  const list = useMemo(() => conversations.filter((c) => match(c, filter)), [conversations, filter]);
-  const open = conversations.find((c) => c.id === openId) ?? null;
+  const where: Prisma.ConversationWhereInput = { shopId: shop.id };
+  if (filter === "unread") where.unread = true;
+  if (filter === "fb") where.account = { platform: "FACEBOOK" };
+  if (filter === "ig") where.account = { platform: "INSTAGRAM" };
+  if (filter === "comment") where.kind = "COMMENT";
 
-  // Opening a conversation marks it as read.
-  useEffect(() => {
-    if (open?.unread) {
-      setConversations((all) => all.map((c) => (c.id === open.id ? { ...c, unread: false } : c)));
-    }
-    setDraft("");
-  }, [open?.id]);
+  const [list, unreadCount, accountCount, demoCount] = await Promise.all([
+    db.conversation.findMany({
+      where,
+      orderBy: { lastMessageAt: "desc" },
+      take: 100,
+      include: { account: { select: { platform: true, name: true } }, messages: { orderBy: { sentAt: "desc" }, take: 1 } },
+    }),
+    db.conversation.count({ where: { shopId: shop.id, unread: true } }),
+    db.socialAccount.count({ where: { shopId: shop.id, connected: true } }),
+    db.socialAccount.count({ where: { shopId: shop.id, connected: true, isDemo: true } }),
+  ]);
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [open?.messages.length]);
+  // Opening a conversation marks it read. Scoped to this shop.
+  const open = sp.c
+    ? await db.conversation.findFirst({
+        where: { id: sp.c, shopId: shop.id },
+        include: { account: true, messages: { orderBy: { sentAt: "asc" }, take: 200 } },
+      })
+    : null;
+  if (open?.unread) await db.conversation.update({ where: { id: open.id }, data: { unread: false } });
 
-  const select = (id: string | null) => router.replace(id ? `/dashboard/inbox?c=${id}` : "/dashboard/inbox", { scroll: false });
-
-  const send = () => {
-    if (!open || !draft.trim()) return;
-    const msg = { id: "m" + Date.now(), from: "shop" as const, text: draft.trim(), at: new Date().toISOString() };
-    setConversations((all) => all.map((c) => (c.id === open.id ? { ...c, unread: false, messages: [...c.messages, msg] } : c)));
-    setDraft("");
+  const q = (extra: Record<string, string | undefined>) => {
+    const p = new URLSearchParams();
+    const next = { f: filter === "all" ? undefined : filter, ...extra };
+    for (const [k, v] of Object.entries(next)) if (v) p.set(k, v);
+    const s = p.toString();
+    return `/dashboard/inbox${s ? "?" + s : ""}`;
   };
-
-  const lastCustomer = open ? [...open.messages].reverse().find((m) => m.from === "customer") : undefined;
-  const unreadCount = conversations.filter((c) => c.unread).length;
+  const lastIn = open?.messages.filter((m) => m.direction === "IN").at(-1);
 
   return (
     <>
       <PageHead
         title="এক ইনবক্স"
-        sub={unreadCount ? `${bnDigits(unreadCount)}টা মেসেজের উত্তর বাকি।` : "সব মেসেজের উত্তর দেওয়া হয়েছে।"}
-        action={<span className="db-demo">ডেমো: উত্তর আসলে কাউকে যায় না</span>}
+        sub={unreadCount ? `${bnDigits(unreadCount)}টা কথোপকথনের উত্তর বাকি।` : "সব মেসেজের উত্তর দেওয়া হয়েছে।"}
+        action={
+          demoCount > 0 ? (
+            <form action={loadSampleMessagesAction}>
+              <Submit className="btn sm ghost">ডেমো মেসেজ আনুন</Submit>
+            </form>
+          ) : undefined
+        }
       />
+
+      {accountCount === 0 && (
+        <section className="db-card" style={{ marginBottom: 16 }}>
+          <h2>মেসেজ আসবে যুক্ত পেজ থেকে</h2>
+          <p className="db-empty">Facebook Page বা Instagram যুক্ত করলে মেসেজ আর কমেন্ট এখানে একসাথে আসবে।</p>
+          <div className="db-row">
+            <Link className="btn sm" href="/dashboard/settings#accounts">পেজ যুক্ত করুন</Link>
+            <form action={addDemoAccountsAction}><Submit className="btn sm ghost">ডেমো পেজ দিয়ে চেষ্টা করুন</Submit></form>
+          </div>
+        </section>
+      )}
 
       <div className={open ? "db-inbox has-open" : "db-inbox"}>
         <div className="db-convs">
-          <div className="db-filters" role="group" aria-label="মেসেজ বাছাই">
+          <nav className="db-filters" aria-label="মেসেজ বাছাই">
             {filters.map((f) => (
-              <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>
+              <Link key={f.id} href={q({ f: f.id === "all" ? undefined : f.id })} aria-current={filter === f.id ? "page" : undefined}
+                className="db-filter">{f.label}</Link>
             ))}
-          </div>
+          </nav>
           {list.length === 0 ? (
             <p className="db-empty" style={{ padding: 16 }}>এখানে কোনো মেসেজ নেই।</p>
           ) : (
             <ul className="db-convlist">
               {list.map((c) => {
-                const last = c.messages[c.messages.length - 1];
+                const last = c.messages[0];
+                const isUnread = c.unread && c.id !== open?.id;
                 return (
                   <li key={c.id}>
-                    <button type="button" className={c.unread ? "db-conv unread" : "db-conv"} aria-current={c.id === openId ? "true" : undefined} onClick={() => select(c.id)}>
-                      <span className="db-av" style={{ background: c.color }}>{c.initial}</span>
+                    <Link href={q({ c: c.id })} className={isUnread ? "db-conv unread" : "db-conv"} aria-current={c.id === open?.id ? "true" : undefined} style={{ textDecoration: "none" }}>
+                      <span className="db-av" style={{ background: avatarColor(c.customerName) }}>{c.customerName.slice(0, 1)}</span>
                       <span className="db-who">
-                        <b>{c.customer}</b> <span className={`db-tag ${c.platform}`}>{platformShort[c.platform]}{c.kind === "comment" ? " কমেন্ট" : ""}</span>
-                        <small>{last?.from === "shop" ? "আপনি: " : ""}{last?.text}</small>
+                        <b>{c.customerName}</b>{" "}
+                        <span className={`db-tag ${platformClass[c.account.platform]}`}>{platformShort[c.account.platform]}{c.kind === "COMMENT" ? " কমেন্ট" : ""}</span>
+                        <small>{last?.direction === "OUT" ? "আপনি: " : ""}{last?.text}</small>
                       </span>
-                    </button>
+                    </Link>
                   </li>
                 );
               })}
@@ -100,47 +125,33 @@ function Inbox() {
           ) : (
             <>
               <div className="db-thread-head">
-                <button type="button" className="db-back" aria-label="সব মেসেজে ফিরে যান" onClick={() => select(null)}><Icon name="back" size={18} /></button>
-                <span className="db-av" style={{ background: open.color }}>{open.initial}</span>
-                <div>
-                  <b>{open.customer}</b>
-                  <small style={{ display: "block", color: "var(--mut)" }}>{platformLabel[open.platform]} {open.kind === "comment" ? "কমেন্ট" : "মেসেজ"}</small>
+                <Link className="db-back" href={q({})} aria-label="সব মেসেজে ফিরে যান"><Icon name="back" size={18} /></Link>
+                <span className="db-av" style={{ background: avatarColor(open.customerName) }}>{open.customerName.slice(0, 1)}</span>
+                <div style={{ flex: 1 }}>
+                  <b>{open.customerName}</b>
+                  <small style={{ display: "block", color: "var(--mut)" }}>
+                    {platformName[open.account.platform]} {open.kind === "COMMENT" ? "কমেন্ট" : "মেসেজ"} · {open.account.name}
+                  </small>
                 </div>
+                <form action={markUnreadAction}>
+                  <input type="hidden" name="id" value={open.id} />
+                  <Submit className="db-linkbtn" pendingText="…">অপঠিত রাখুন</Submit>
+                </form>
               </div>
               <div className="db-msgs" aria-live="polite">
                 {open.messages.map((m) => (
-                  <div key={m.id} className={m.from === "shop" ? "db-bub me" : "db-bub them"}>
+                  <div key={m.id} className={m.direction === "OUT" ? "db-bub me" : "db-bub them"}>
                     {m.text}
-                    <small>{bnDateTime(m.at)}</small>
+                    <small>{bnDateTime(m.sentAt.toISOString())}{m.status === "FAILED" ? " · যায়নি" : ""}</small>
                   </div>
                 ))}
-                <div ref={endRef} />
               </div>
-              <form className="db-compose" onSubmit={(e) => { e.preventDefault(); send(); }}>
-                <label className="visually-hidden" htmlFor="reply">উত্তর লিখুন</label>
-                <textarea id="reply" className="db-textarea" value={draft} onChange={(e) => setDraft(e.target.value)}
-                  placeholder="উত্তর লিখুন…"
-                  onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } }} />
-                <div className="db-row db-space">
-                  <button type="button" className="db-ai" onClick={() => setDraft(demoReplyIdea(lastCustomer?.text ?? ""))}>
-                    <Icon name="spark" size={16} /> AI উত্তর সাজাও (নমুনা)
-                  </button>
-                  <button className="btn sm" type="submit" disabled={!draft.trim()}>পাঠান</button>
-                </div>
-                <small style={{ color: "var(--mut)" }}>AI শুধু উত্তর সাজিয়ে দেয়, পাঠানোর আগে আপনি দেখে নেন।</small>
-              </form>
+              <ReplyBox key={open.id} conversationId={open.id} lastCustomerText={lastIn?.text ?? ""} isDemo={open.account.isDemo}
+                isComment={open.kind === "COMMENT"} />
             </>
           )}
         </div>
       </div>
     </>
-  );
-}
-
-export default function InboxPage() {
-  return (
-    <Suspense fallback={null}>
-      <Inbox />
-    </Suspense>
   );
 }

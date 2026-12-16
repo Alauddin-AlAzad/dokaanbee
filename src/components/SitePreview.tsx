@@ -1,14 +1,16 @@
 import type { CSSProperties } from "react";
 import { taka } from "@/lib/bn";
 import type { ThemeVars } from "@/lib/colors";
-import type { Product } from "@/lib/mock-data";
+export interface PreviewProduct { id: string; name: string; price: number; color?: string; image?: string | null }
 
 interface Props {
   vars: ThemeVars;
   shopName: string;
   subdomain: string;
   logoSrc?: string | null;
-  products: Product[];
+  products: PreviewProduct[];
+  /** Address shown in the fake browser bar. Defaults to {subdomain}.dokanbee.com */
+  address?: string;
   phone?: boolean;
   menu?: string;
   heroKicker?: string;
@@ -17,14 +19,14 @@ interface Props {
 
 /** A small mock of the shop website that Dokanbee will build. */
 export function SitePreview({
-  vars, shopName, subdomain, logoSrc, products, phone,
+  vars, shopName, subdomain, logoSrc, products, phone, address,
   menu = "শাড়ি · থ্রি-পিস · অফার", heroKicker = "ঈদ কালেকশন", heroTitle = "নতুন জামদানি এসেছে",
 }: Props) {
   return (
     <div className={phone ? "sp phone" : "sp"} style={vars as CSSProperties}>
       <div className="sp-chrome">
         <i /><i /><i />
-        <span>{(subdomain || "your-shop") + ".dokanbee.com"}</span>
+        <span>{address ?? (subdomain || "your-shop") + ".dokanbee.com"}</span>
       </div>
       <div className="sp-nav">
         {logoSrc ? <img src={logoSrc} alt="" /> : null}
@@ -43,7 +45,7 @@ export function SitePreview({
       <div className="sp-grid">
         {products.slice(0, 6).map((p) => (
           <div className="sp-p" key={p.id}>
-            <div style={{ background: p.color }} />
+            <div style={p.image ? { background: `center / cover url(${p.image})` } : { background: p.color ?? "#ffe8a3" }} />
             {p.name}
             <b>{taka(p.price)}</b>
           </div>

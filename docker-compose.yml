@@ -1,0 +1,14 @@
+# Local development database only. Do not use these settings in production.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: dokanbee
+      POSTGRES_PASSWORD: dokanbee
+      POSTGRES_DB: dokanbee
+    ports:
+      - "5432:5432"
+    volumes:
+      - dokanbee-db:/var/lib/postgresql/data
+volumes:
+  dokanbee-db:

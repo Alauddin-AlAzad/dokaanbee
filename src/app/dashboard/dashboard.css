@@ -140,3 +140,28 @@
 .db-sub { display: flex; align-items: stretch; border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--bg); }
 .db-sub input { border: 0; border-radius: 0; flex: 1; background: transparent; }
 .db-sub span { display: grid; place-items: center; padding: 0 12px; color: var(--mut); font-size: 14px; background: var(--hover); }
+
+/* Added with the database version */
+.db-pill.bad { background: light-dark(#fde7e7, #3e2222); color: light-dark(#b23434, #f2a5a5); }
+.db-inline { display: inline; margin: 0; }
+.db-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.db-table th, .db-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.db-table th { font-size: 13px; color: var(--mut); font-weight: 700; }
+.db-scroll { overflow-x: auto; }
+.db-thumb { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; background: var(--hover); flex: none; }
+.db-prod2 { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; }
+.db-prod2 > div { flex: 1; }
+.db-prod2 small { display: block; color: var(--mut); }
+.db-err-line { color: var(--bad); font-size: 13px; display: block; }
+.db-search { display: flex; gap: 8px; margin-bottom: 14px; }
+.db-kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.db-kv dt { color: var(--mut); font-weight: 600; }
+.db-kv dd { margin: 0; }
+.db-order { padding: 14px; border: 1px solid var(--line); border-radius: 14px; display: grid; gap: 6px; }
+.db-order header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.db-postimg { width: 72px; height: 72px; border-radius: 10px; object-fit: cover; flex: none; }
+@media (max-width: 860px) {
+  .db-top .db-linkbtn { padding: 8px; }
+}
+.db-filter { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); font-weight: 600; font-size: 13px; text-decoration: none; }
+.db-filter[aria-current="page"] { background: var(--navy); border-color: var(--navy); color: #fff; }

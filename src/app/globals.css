@@ -1,0 +1,77 @@
+/* Design tokens and shared base styles for Dokanbee.
+   Colors follow the approved landing page: yellow #F5C400, navy #1F2233, cream #FAF8F4. */
+:root {
+  color-scheme: light dark;
+  --font: var(--font-open-sans), var(--font-bengali), "Open Sans", "Noto Sans Bengali", system-ui, sans-serif;
+  --y: #F5C400;
+  --yd: #E0B000;
+  --yp: light-dark(#FDF4D3, #3a3420);
+  --navy: #1F2233;
+  --navy2: #2A2E43;
+  --bg: light-dark(#FAF8F4, #16182A);
+  --card: light-dark(#fff, #20233A);
+  --card2: light-dark(#fff, #1b1d31);
+  --ink: light-dark(#1F2233, #F3F1EA);
+  --mut: light-dark(#555a6e, #b9bccb);
+  --line: light-dark(#e7e3da, #33374f);
+  --hover: light-dark(#f4f2ec, #2b2e45);
+  --tileline: light-dark(#e6e2d9, #3a3f5c);
+  --pickline: light-dark(#1F2233, #F5C400);
+  --ok: #2bb673;
+  --bad: #d64545;
+  --pink: #F4A6C8;
+  --lil: #D9B3F5;
+  --fb: #1877F2;
+  --ig: #D6249F;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+*, *::before, *::after { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 90px; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { animation: none !important; transition: none !important; }
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.65 var(--font);
+  overflow-x: clip;
+}
+a { color: inherit; }
+img { max-width: 100%; }
+button, input, select, textarea { font: inherit; color: inherit; }
+
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 0 28px; border-radius: 999px;
+  background: var(--y); color: #1F2233; font-weight: 700; text-decoration: none;
+  border: 0; font-size: 16px; cursor: pointer; font-family: inherit;
+}
+.btn:hover { background: var(--yd); }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+.btn.ghost { background: light-dark(#f1efea, #2b2e45); color: var(--ink); border: 1px solid var(--line); }
+.btn.ghost:hover { background: light-dark(#e7e4dd, #34384f); }
+.btn.dark { background: var(--navy); color: #fff; }
+.btn.dark:hover { background: #000; }
+.btn.sm { min-height: 40px; padding: 0 18px; font-size: 14px; }
+.btn:focus-visible, a:focus-visible, button:focus-visible, summary:focus-visible,
+input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 3px solid #6b5cff; outline-offset: 3px;
+}
+
+/* Wordmark */
+.logo {
+  display: flex; align-items: center; gap: 8px; text-decoration: none;
+  font-size: 22px; font-weight: 700; letter-spacing: -.02em;
+}
+.logo b { font-weight: 800; }
